@@ -3,78 +3,71 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard Facial Pro - Transición 3D y Conteo Retardado</title>
+  <title>Dashboard Facial Pro - Pantalla Completa</title>
   <style>
     body {
       margin: 0;
+      /* overflow: hidden es crucial para evitar barras de desplazamiento al girar en 3D */
+      overflow: hidden; 
       display: flex;
       justify-content: center;
       align-items: center;
       height: 100vh;
-      background-color: #050505;
+      background-color: #000;
       color: white;
       font-family: 'Courier New', Courier, monospace;
     }
 
-    /* --- NUEVO: Escena 3D para la transición --- */
+    /* --- ESCENA A PANTALLA COMPLETA --- */
     .scene {
       position: relative;
-      width: 640px;
-      height: 480px;
-      perspective: 1000px; /* Le da profundidad al giro */
+      width: 100vw;  /* 100% del ancho de la ventana */
+      height: 100vh; /* 100% del alto de la ventana */
+      perspective: 1000px; 
     }
 
     .card {
       width: 100%;
       height: 100%;
       position: relative;
-      transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); /* Efecto de rebote suave */
+      transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
       transform-style: preserve-3d;
     }
 
-    /* Clase que se activa con el botón para girar la tarjeta */
     .card.is-flipped {
       transform: rotateY(180deg);
     }
 
-    /* Caras de la tarjeta */
     .face {
       position: absolute;
       width: 100%;
       height: 100%;
-      backface-visibility: hidden; /* Oculta la parte trasera cuando gira */
-      border-radius: 12px;
-      overflow: hidden;
-      box-shadow: 0 0 30px rgba(0, 255, 255, 0.1); 
+      backface-visibility: hidden; 
+      /* Se eliminó el border-radius para que ocupe todo el borde de la pantalla */
       background-color: #000;
-    }
-
-    /* Cara Frontal: El Dashboard */
-    .face-front {
-      /* Ya está orientada correctamente por defecto */
     }
 
     /* Cara Trasera: La Imagen a pantalla completa */
     .face-back {
-      transform: rotateY(180deg); /* Volteada 180 grados para que al girar se vea al derecho */
-      background-image: url('imagen.jpg'); /* Carga la imagen del repo */
-      background-size: cover;
+      transform: rotateY(180deg); 
+      background-image: url('imagen.jpg'); 
+      background-size: cover; /* Asegura que la imagen cubra toda la pantalla */
       background-position: center;
       background-repeat: no-repeat;
     }
     /* ------------------------------------------ */
 
-    /* Botón Flotante (Se queda quieto sobre la escena) */
+    /* Botón Flotante */
     .flip-btn {
       position: absolute;
-      bottom: 15px;
-      right: 15px;
-      z-index: 50; /* Por encima de la tarjeta 3D */
+      bottom: 20px;
+      right: 20px;
+      z-index: 50; 
       background: rgba(0, 255, 255, 0.15);
       border: 1px solid #00FFFF;
       color: #00FFFF;
-      width: 44px;
-      height: 44px;
+      width: 50px;
+      height: 50px;
       border-radius: 50%;
       cursor: pointer;
       display: flex;
@@ -89,6 +82,16 @@
       background: rgba(0, 255, 255, 0.4);
       transform: scale(1.1);
       box-shadow: 0 0 15px rgba(0, 255, 255, 0.5);
+    }
+
+    /* CLASE PARA OCULTAR EL BOTÓN VISUALMENTE PERO MANTENERLO ACTIVO */
+    .flip-btn.invisible {
+      opacity: 0 !important; 
+      /* Quitamos los efectos visuales al estar oculto para que no reaccione al pasar el mouse, 
+         pero sigue recibiendo el 'click' */
+      box-shadow: none !important;
+      background: transparent !important;
+      transform: none !important; 
     }
 
     video, canvas {
@@ -109,19 +112,19 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      padding: 15px;
+      padding: 20px; /* Un poco más de padding ahora que hay más espacio */
     }
     .left { top: 0; left: 0; }
     .right { top: 0; right: 0; align-items: flex-end; }
 
     .counter-box {
-      padding: 8px 15px;
+      padding: 10px 20px;
       border-radius: 4px;
       font-weight: bold;
-      font-size: 0.9rem;
+      font-size: 1.1rem; /* Texto ligeramente más grande para pantalla completa */
       backdrop-filter: blur(8px);
       border: 1px solid;
-      min-width: 140px;
+      min-width: 150px;
       text-shadow: 0 0 5px currentColor;
     }
 
@@ -141,6 +144,7 @@
       border: 1px solid #00FFFF;
       color: #00FFFF;
       font-weight: bold;
+      font-size: 1.2rem;
     }
   </style>
 
@@ -188,14 +192,16 @@
   </div>
 
   <script>
-    // --- LÓGICA DE LA TRANSICIÓN 3D ---
+    // --- LÓGICA DE LA TRANSICIÓN 3D Y BOTÓN INVISIBLE ---
     const btnFlip = document.getElementById('flip-btn');
     const card = document.getElementById('card');
 
     btnFlip.addEventListener('click', () => {
       card.classList.toggle('is-flipped');
+      // Añade o quita la clase que vuelve el botón transparente
+      btnFlip.classList.toggle('invisible');
     });
-    // ----------------------------------
+    // ----------------------------------------------------
 
     const videoElement = document.getElementById('video');
     const canvasElement = document.getElementById('canvas');
@@ -206,11 +212,9 @@
     const timeElement = document.getElementById('time-counter');
     const avgElement = document.getElementById('avg-counter');
 
-    // Variables de lógica de conteo
     let totalHistorico = 0;
-    let rostrosActivos = []; // Array para trackear el tiempo de cada rostro detectado
+    let rostrosActivos = []; 
     
-    // Variables de tiempo de sesión
     let inicioSesionActual = null;
     let tiempoAcumuladoTotal = 0;
     let tiempoSesionActual = 0;
@@ -243,31 +247,24 @@
       const rostrosActuales = results.multiFaceLandmarks ? results.multiFaceLandmarks.length : 0;
       const ahora = Date.now();
 
-      // --- 1. NUEVA LÓGICA DE CONTEO HISTÓRICO (2 SEGUNDOS) ---
-      
-      // Si hay más rostros actuales que los que estamos trackeando, añadimos los nuevos
+      // 1. LÓGICA DE CONTEO HISTÓRICO (2 SEGUNDOS)
       if (rostrosActuales > rostrosActivos.length) {
         const nuevosRostros = rostrosActuales - rostrosActivos.length;
         for (let i = 0; i < nuevosRostros; i++) {
           rostrosActivos.push({ startTime: ahora, contado: false });
         }
-      } 
-      // Si hay menos, eliminamos los últimos del track (aproximación)
-      else if (rostrosActuales < rostrosActivos.length) {
+      } else if (rostrosActuales < rostrosActivos.length) {
         rostrosActivos.splice(rostrosActuales);
       }
 
-      // Verificamos el tiempo de cada rostro activo
       for (let i = 0; i < rostrosActivos.length; i++) {
-        // Si no ha sido contado aún, y ya pasaron 2000ms (2 segundos)
         if (!rostrosActivos[i].contado && (ahora - rostrosActivos[i].startTime >= 2000)) {
           totalHistorico++;
-          rostrosActivos[i].contado = true; // Lo marcamos para no volver a sumarlo
+          rostrosActivos[i].contado = true;
         }
       }
-      // ---------------------------------------------------------
 
-      // 2. LÓGICA DE TIEMPO (Sesión global)
+      // 2. LÓGICA DE TIEMPO
       if (rostrosActuales > 0) {
         if (!inicioSesionActual) { inicioSesionActual = ahora; }
         tiempoSesionActual = (ahora - inicioSesionActual) / 1000;
