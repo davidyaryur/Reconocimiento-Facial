@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Facial Pro - Puntos Resaltados y Optimizados</title>
+  <style>
+    body {
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      background-color: #050505;
+      color: white;
+      font-family: 'Courier New', Courier, monospace;
+    }
+    .container {
+      position: relative;
+      width: 640px;
+      height: 480px;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 0 30px rgba(0, 255, 255, 0.1); 
+      background-color: #000;
+    }
+    video, canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); 
+    }
+    canvas { z-index: 10; }
+
+    /* Paneles de datos */
+    .panel {
+      position: absolute;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 15px;
+    }
+    .left { top: 0; left: 0; }
+    .right { top: 0; right: 0; align-items: flex-end; }
+
+    .counter-box {
+      padding: 8px 15px;
+      border-radius: 4px;
+      font-weight: bold;
+      font-size: 0.9rem;
+      backdrop-filter: blur(8px);
+      border: 1px solid;
+      min-width: 140px;
+      text-shadow: 0 0 5px currentColor;
+    }
+
+    #face-counter { background: rgba(0, 255, 0, 0.15); color: #00FF00; border-color: #00FF00; }
+    #total-counter { background: rgba(0, 255, 255, 0.15); color: #00FFFF; border-color: #00FFFF; }
+    #time-counter { background: rgba(255, 255, 0, 0.15); color: #FFFF00; border-color: #FFFF00; }
+    #avg-counter { background: rgba(255, 0, 255, 0.15); color: #FF00FF; border-color: #FF00FF; }
+
+    #loading {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 40;
+      background: rgba(0,0,0,0.9);
+      padding: 20px;
+      border: 1px solid #00FFFF;
+      color: #00FFFF;
+      font-weight: bold;
+    }
+  </style>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+  <div class="container">
+    <div id="loading">SISTEMA INICIANDO...</div>
+    
+    <div class="panel left">
+      <div id="face-counter" class="counter-box">ACTUAL: 0</div>
+      <div id="total-counter" class="counter-box">HISTÓRICO: 0</div>
+    </div>
+
+    <div class="panel right">
+      <div id="time-counter" class="counter-box">TIEMPO: 0.0s</div>
+      <div id="avg-counter" class="counter-box">PROMEDIO: 0.0s</div>
+    </div>
+
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas" width="640" height="480"></canvas>
+  </div>
+
+  <script>
+    const videoElement = document.getElementById('video');
+    const canvasElement = document.getElementById('canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    
+    // Elementos del DOM
+    const faceElement = document.getElementById('face-counter');
+    const totalElement = document.getElementById('total-counter');
+    const timeElement = document.getElementById('time-counter');
+    const avgElement = document.getElementById('avg-counter');
+
+    // Variables de lógica
+    let totalHistorico = 0;
+    let rostrosAnteriores = 0;
+    
+    // Variables de tiempo
+    let inicioSesionActual = null;
+    let tiempoAcumuladoTotal = 0;
+    let tiempoSesionActual = 0;
+
+    // --- NUEVO: PRE-RENDERIZADO DEL PUNTO BRILLANTE (OFF-SCREEN CANVAS) ---
+    const glowCanvas = document.createElement('canvas');
+    const glowCtx = glowCanvas.getContext('2d');
+    const glowSize = 20; // Tamaño del "sello"
+    const puntoRadius = 2.5;
+    const centro = glowSize / 2;
+
+    glowCanvas.width = glowSize;
+    glowCanvas.height = glowSize;
+
+    // Dibujamos el punto con su brillo UNA SOLA VEZ aquí
+    glowCtx.shadowColor = '#00FFFF';
+    glowCtx.shadowBlur = 10;
+    glowCtx.fillStyle = '#00FFFF';
+    glowCtx.beginPath();
+    glowCtx.arc(centro, centro, puntoRadius, 0, 2 * Math.PI);
+    glowCtx.fill();
+    // ----------------------------------------------------------------------
+
+    function onResults(results) {
+      document.getElementById('loading').style.display = 'none';
+
+      const rostrosActuales = results.multiFaceLandmarks ? results.multiFaceLandmarks.length : 0;
+      const ahora = Date.now();
+
+      // 1. LÓGICA DE CONTEO
+      if (rostrosActuales > rostrosAnteriores) {
+        totalHistorico += (rostrosActuales - rostrosAnteriores);
+      }
+      rostrosAnteriores = rostrosActuales;
+
+      // 2. LÓGICA DE TIEMPO
+      if (rostrosActuales > 0) {
+        if (!inicioSesionActual) { inicioSesionActual = ahora; }
+        tiempoSesionActual = (ahora - inicioSesionActual) / 1000;
+      } else {
+        if (inicioSesionActual) {
+          tiempoAcumuladoTotal += (ahora - inicioSesionActual) / 1000;
+          inicioSesionActual = null;
+          tiempoSesionActual = 0;
+        }
+      }
+
+      // 3. CALCULAR PROMEDIO
+      let tiempoTotalParaCalculo = tiempoAcumuladoTotal + tiempoSesionActual;
+      let promedio = totalHistorico > 0 ? (tiempoTotalParaCalculo / totalHistorico) : 0;
+
+      // 4. ACTUALIZAR INTERFAZ
+      faceElement.innerText = `ACTUAL: ${rostrosActuales}`;
+      totalElement.innerText = `HISTÓRICO: ${totalHistorico}`;
+      timeElement.innerText = `TIEMPO: ${tiempoSesionActual.toFixed(1)}s`;
+      avgElement.innerText = `PROMEDIO: ${promedio.toFixed(1)}s`;
+
+      // 5. DIBUJAR (VERSIÓN OPTIMIZADA DE ALTO RENDIMIENTO)
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+      
+      // Activar un modo de fusión que hace que los colores brillantes resalten más al superponerse
+      canvasCtx.globalCompositeOperation = "lighter"; 
+      
+      if (results.multiFaceLandmarks) {
+        for (const landmarks of results.multiFaceLandmarks) {
+          
+          // Dibujamos las conexiones de la malla (verde semitransparente)
+          drawConnectors(canvasCtx, landmarks, FACEMESH_TESSELATION, 
+                         {color: '#00FF0050', lineWidth: 0.8});
+
+          // Estampamos el "sello" pre-renderizado en cada punto
+          for (let i = 0; i < landmarks.length; i++) {
+            // MediaPipe devuelve coordenadas normalizadas (0 a 1), las pasamos a píxeles
+            const px = landmarks[i].x * canvasElement.width;
+            const py = landmarks[i].y * canvasElement.height;
+            
+            // Dibujamos la imagen pre-renderizada centrada en la coordenada
+            canvasCtx.drawImage(glowCanvas, px - centro, py - centro);
+          }
+        }
+      }
+      canvasCtx.restore();
+    }
+
+    const faceMesh = new FaceMesh({locateFile: (file) => {
+      return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+    }});
+
+    faceMesh.setOptions({
+      maxNumFaces: 5,
+      refineLandmarks: true,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    faceMesh.onResults(onResults);
+
+    const camera = new Camera(videoElement, {
+      onFrame: async () => { await faceMesh.send({image: videoElement}); },
+      width: 640, height: 480
+    });
+    camera.start();
+  </script>
+</body>
+</html>
