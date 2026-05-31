@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard Facial Pro - Puntos Resaltados y Optimizados</title>
+  <title>Dashboard Facial Pro - Alineación Corregida</title>
   <style>
     body {
       margin: 0;
@@ -97,7 +97,7 @@
     </div>
 
     <video id="video" autoplay playsinline></video>
-    <canvas id="canvas" width="640" height="480"></canvas>
+    <canvas id="canvas"></canvas>
   </div>
 
   <script>
@@ -120,27 +120,31 @@
     let tiempoAcumuladoTotal = 0;
     let tiempoSesionActual = 0;
 
-    // --- NUEVO: PRE-RENDERIZADO DEL PUNTO BRILLANTE (OFF-SCREEN CANVAS) ---
+    // PRE-RENDERIZADO DEL PUNTO BRILLANTE (OFF-SCREEN CANVAS)
     const glowCanvas = document.createElement('canvas');
     const glowCtx = glowCanvas.getContext('2d');
-    const glowSize = 20; // Tamaño del "sello"
+    const glowSize = 20; 
     const puntoRadius = 2.5;
     const centro = glowSize / 2;
 
     glowCanvas.width = glowSize;
     glowCanvas.height = glowSize;
 
-    // Dibujamos el punto con su brillo UNA SOLA VEZ aquí
     glowCtx.shadowColor = '#00FFFF';
     glowCtx.shadowBlur = 10;
     glowCtx.fillStyle = '#00FFFF';
     glowCtx.beginPath();
     glowCtx.arc(centro, centro, puntoRadius, 0, 2 * Math.PI);
     glowCtx.fill();
-    // ----------------------------------------------------------------------
 
     function onResults(results) {
       document.getElementById('loading').style.display = 'none';
+
+      // --- CORRECCIÓN CRÍTICA: Ajustar el canvas a la resolución real del fotograma de video ---
+      if (results.image) {
+        canvasElement.width = results.image.width;
+        canvasElement.height = results.image.height;
+      }
 
       const rostrosActuales = results.multiFaceLandmarks ? results.multiFaceLandmarks.length : 0;
       const ahora = Date.now();
@@ -173,27 +177,25 @@
       timeElement.innerText = `TIEMPO: ${tiempoSesionActual.toFixed(1)}s`;
       avgElement.innerText = `PROMEDIO: ${promedio.toFixed(1)}s`;
 
-      // 5. DIBUJAR (VERSIÓN OPTIMIZADA DE ALTO RENDIMIENTO)
+      // 5. DIBUJAR 
       canvasCtx.save();
+      // Ya no es estrictamente necesario clearRect si el canvas se redimensiona arriba, 
+      // pero es una buena práctica dejarlo por seguridad.
       canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
       
-      // Activar un modo de fusión que hace que los colores brillantes resalten más al superponerse
       canvasCtx.globalCompositeOperation = "lighter"; 
       
       if (results.multiFaceLandmarks) {
         for (const landmarks of results.multiFaceLandmarks) {
           
-          // Dibujamos las conexiones de la malla (verde semitransparente)
           drawConnectors(canvasCtx, landmarks, FACEMESH_TESSELATION, 
                          {color: '#00FF0050', lineWidth: 0.8});
 
-          // Estampamos el "sello" pre-renderizado en cada punto
           for (let i = 0; i < landmarks.length; i++) {
-            // MediaPipe devuelve coordenadas normalizadas (0 a 1), las pasamos a píxeles
+            // Como canvasElement ahora tiene las proporciones exactas, px y py mapearán perfectamente
             const px = landmarks[i].x * canvasElement.width;
             const py = landmarks[i].y * canvasElement.height;
             
-            // Dibujamos la imagen pre-renderizada centrada en la coordenada
             canvasCtx.drawImage(glowCanvas, px - centro, py - centro);
           }
         }
@@ -216,7 +218,8 @@
 
     const camera = new Camera(videoElement, {
       onFrame: async () => { await faceMesh.send({image: videoElement}); },
-      width: 640, height: 480
+      width: 1280, // Pedir resolución HD a la cámara (ayuda a la detección)
+      height: 720
     });
     camera.start();
   </script>
