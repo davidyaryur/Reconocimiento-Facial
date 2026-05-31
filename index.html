@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard Facial Pro - Alineación Corregida</title>
+  <title>Dashboard Facial Pro - Transición 3D y Conteo Retardado</title>
   <style>
     body {
       margin: 0;
@@ -15,15 +15,82 @@
       color: white;
       font-family: 'Courier New', Courier, monospace;
     }
-    .container {
+
+    /* --- NUEVO: Escena 3D para la transición --- */
+    .scene {
       position: relative;
       width: 640px;
       height: 480px;
+      perspective: 1000px; /* Le da profundidad al giro */
+    }
+
+    .card {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); /* Efecto de rebote suave */
+      transform-style: preserve-3d;
+    }
+
+    /* Clase que se activa con el botón para girar la tarjeta */
+    .card.is-flipped {
+      transform: rotateY(180deg);
+    }
+
+    /* Caras de la tarjeta */
+    .face {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden; /* Oculta la parte trasera cuando gira */
       border-radius: 12px;
       overflow: hidden;
       box-shadow: 0 0 30px rgba(0, 255, 255, 0.1); 
       background-color: #000;
     }
+
+    /* Cara Frontal: El Dashboard */
+    .face-front {
+      /* Ya está orientada correctamente por defecto */
+    }
+
+    /* Cara Trasera: La Imagen a pantalla completa */
+    .face-back {
+      transform: rotateY(180deg); /* Volteada 180 grados para que al girar se vea al derecho */
+      background-image: url('imagen.jpg'); /* Carga la imagen del repo */
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+    /* ------------------------------------------ */
+
+    /* Botón Flotante (Se queda quieto sobre la escena) */
+    .flip-btn {
+      position: absolute;
+      bottom: 15px;
+      right: 15px;
+      z-index: 50; /* Por encima de la tarjeta 3D */
+      background: rgba(0, 255, 255, 0.15);
+      border: 1px solid #00FFFF;
+      color: #00FFFF;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      backdrop-filter: blur(5px);
+      box-shadow: 0 0 10px rgba(0, 255, 255, 0.2);
+      transition: all 0.3s ease;
+    }
+    
+    .flip-btn:hover {
+      background: rgba(0, 255, 255, 0.4);
+      transform: scale(1.1);
+      box-shadow: 0 0 15px rgba(0, 255, 255, 0.5);
+    }
+
     video, canvas {
       position: absolute;
       top: 0;
@@ -83,44 +150,72 @@
 </head>
 <body>
 
-  <div class="container">
-    <div id="loading">SISTEMA INICIANDO...</div>
+  <div class="scene">
     
-    <div class="panel left">
-      <div id="face-counter" class="counter-box">ACTUAL: 0</div>
-      <div id="total-counter" class="counter-box">HISTÓRICO: 0</div>
+    <div id="card" class="card">
+      
+      <div class="face face-front">
+        <div id="loading">SISTEMA INICIANDO...</div>
+        
+        <div class="panel left">
+          <div id="face-counter" class="counter-box">ACTUAL: 0</div>
+          <div id="total-counter" class="counter-box">HISTÓRICO: 0</div>
+        </div>
+
+        <div class="panel right">
+          <div id="time-counter" class="counter-box">TIEMPO: 0.0s</div>
+          <div id="avg-counter" class="counter-box">PROMEDIO: 0.0s</div>
+        </div>
+
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas"></canvas>
+      </div>
+
+      <div class="face face-back">
+        </div>
+
     </div>
 
-    <div class="panel right">
-      <div id="time-counter" class="counter-box">TIEMPO: 0.0s</div>
-      <div id="avg-counter" class="counter-box">PROMEDIO: 0.0s</div>
-    </div>
+    <button id="flip-btn" class="flip-btn" title="Alternar Vista">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="17 11 21 7 17 3"></polyline>
+        <line x1="21" y1="7" x2="9" y2="7"></line>
+        <polyline points="7 13 3 17 7 21"></polyline>
+        <line x1="3" y1="17" x2="15" y2="17"></line>
+      </svg>
+    </button>
 
-    <video id="video" autoplay playsinline></video>
-    <canvas id="canvas"></canvas>
   </div>
 
   <script>
+    // --- LÓGICA DE LA TRANSICIÓN 3D ---
+    const btnFlip = document.getElementById('flip-btn');
+    const card = document.getElementById('card');
+
+    btnFlip.addEventListener('click', () => {
+      card.classList.toggle('is-flipped');
+    });
+    // ----------------------------------
+
     const videoElement = document.getElementById('video');
     const canvasElement = document.getElementById('canvas');
     const canvasCtx = canvasElement.getContext('2d');
     
-    // Elementos del DOM
     const faceElement = document.getElementById('face-counter');
     const totalElement = document.getElementById('total-counter');
     const timeElement = document.getElementById('time-counter');
     const avgElement = document.getElementById('avg-counter');
 
-    // Variables de lógica
+    // Variables de lógica de conteo
     let totalHistorico = 0;
-    let rostrosAnteriores = 0;
+    let rostrosActivos = []; // Array para trackear el tiempo de cada rostro detectado
     
-    // Variables de tiempo
+    // Variables de tiempo de sesión
     let inicioSesionActual = null;
     let tiempoAcumuladoTotal = 0;
     let tiempoSesionActual = 0;
 
-    // PRE-RENDERIZADO DEL PUNTO BRILLANTE (OFF-SCREEN CANVAS)
+    // PRE-RENDERIZADO DEL PUNTO BRILLANTE
     const glowCanvas = document.createElement('canvas');
     const glowCtx = glowCanvas.getContext('2d');
     const glowSize = 20; 
@@ -140,7 +235,6 @@
     function onResults(results) {
       document.getElementById('loading').style.display = 'none';
 
-      // --- CORRECCIÓN CRÍTICA: Ajustar el canvas a la resolución real del fotograma de video ---
       if (results.image) {
         canvasElement.width = results.image.width;
         canvasElement.height = results.image.height;
@@ -149,13 +243,31 @@
       const rostrosActuales = results.multiFaceLandmarks ? results.multiFaceLandmarks.length : 0;
       const ahora = Date.now();
 
-      // 1. LÓGICA DE CONTEO
-      if (rostrosActuales > rostrosAnteriores) {
-        totalHistorico += (rostrosActuales - rostrosAnteriores);
+      // --- 1. NUEVA LÓGICA DE CONTEO HISTÓRICO (2 SEGUNDOS) ---
+      
+      // Si hay más rostros actuales que los que estamos trackeando, añadimos los nuevos
+      if (rostrosActuales > rostrosActivos.length) {
+        const nuevosRostros = rostrosActuales - rostrosActivos.length;
+        for (let i = 0; i < nuevosRostros; i++) {
+          rostrosActivos.push({ startTime: ahora, contado: false });
+        }
+      } 
+      // Si hay menos, eliminamos los últimos del track (aproximación)
+      else if (rostrosActuales < rostrosActivos.length) {
+        rostrosActivos.splice(rostrosActuales);
       }
-      rostrosAnteriores = rostrosActuales;
 
-      // 2. LÓGICA DE TIEMPO
+      // Verificamos el tiempo de cada rostro activo
+      for (let i = 0; i < rostrosActivos.length; i++) {
+        // Si no ha sido contado aún, y ya pasaron 2000ms (2 segundos)
+        if (!rostrosActivos[i].contado && (ahora - rostrosActivos[i].startTime >= 2000)) {
+          totalHistorico++;
+          rostrosActivos[i].contado = true; // Lo marcamos para no volver a sumarlo
+        }
+      }
+      // ---------------------------------------------------------
+
+      // 2. LÓGICA DE TIEMPO (Sesión global)
       if (rostrosActuales > 0) {
         if (!inicioSesionActual) { inicioSesionActual = ahora; }
         tiempoSesionActual = (ahora - inicioSesionActual) / 1000;
@@ -179,23 +291,17 @@
 
       // 5. DIBUJAR 
       canvasCtx.save();
-      // Ya no es estrictamente necesario clearRect si el canvas se redimensiona arriba, 
-      // pero es una buena práctica dejarlo por seguridad.
       canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
-      
       canvasCtx.globalCompositeOperation = "lighter"; 
       
       if (results.multiFaceLandmarks) {
         for (const landmarks of results.multiFaceLandmarks) {
-          
           drawConnectors(canvasCtx, landmarks, FACEMESH_TESSELATION, 
                          {color: '#00FF0050', lineWidth: 0.8});
 
           for (let i = 0; i < landmarks.length; i++) {
-            // Como canvasElement ahora tiene las proporciones exactas, px y py mapearán perfectamente
             const px = landmarks[i].x * canvasElement.width;
             const py = landmarks[i].y * canvasElement.height;
-            
             canvasCtx.drawImage(glowCanvas, px - centro, py - centro);
           }
         }
@@ -218,7 +324,7 @@
 
     const camera = new Camera(videoElement, {
       onFrame: async () => { await faceMesh.send({image: videoElement}); },
-      width: 1280, // Pedir resolución HD a la cámara (ayuda a la detección)
+      width: 1280, 
       height: 720
     });
     camera.start();
